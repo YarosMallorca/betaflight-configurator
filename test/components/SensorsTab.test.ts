@@ -14,6 +14,7 @@ import { gui_log } from "../../src/js/gui_log";
 
 const data = vi.hoisted(() => ({
     loadSensorsConfig: vi.fn(),
+    loadBoardAlignment: vi.fn(),
     sendSensorsConfig: vi.fn(),
     loadGpsData: vi.fn(),
     startAccCalibration: vi.fn(),
@@ -264,7 +265,8 @@ describe("SensorsTab board alignment wizard", () => {
         Object.assign(fcStore.boardAlignment, { roll: 0, pitch: 0, yaw: 90 });
     });
 
-    it("starts from the alignment the FC has stored, not from unsaved edits in the form", async () => {
+    it("starts from the alignment re-read from the FC, not from unsaved edits or a failed save's attempt", async () => {
+        const fcStore = useFlightControllerStore();
         const wrapper = mountTab();
         await flushPromises();
 
@@ -274,10 +276,51 @@ describe("SensorsTab board alignment wizard", () => {
         angles.vm.$emit("update:yaw", 270);
         await flushPromises();
 
-        clickButton(wrapper, "boardAlignmentWizard-Launch");
+        // a save that failed after writing the store leaves the attempted values there
+        Object.assign(fcStore.boardAlignment, { roll: 45, pitch: 180, yaw: 270 });
+        data.loadBoardAlignment.mockImplementation(async () => {
+            Object.assign(fcStore.boardAlignment, { roll: 0, pitch: 0, yaw: 90 });
+        });
 
+        clickButton(wrapper, "boardAlignmentWizard-Launch");
+        await flushPromises();
+
+        expect(data.loadBoardAlignment).toHaveBeenCalledOnce();
         expect(dialogOpen).toHaveBeenCalledOnce();
         expect(dialogOpen.mock.calls[0][1]).toEqual({ currentAlignment: { roll: 0, pitch: 0, yaw: 90 } });
+    });
+
+    it("does not launch the wizard when the alignment cannot be read from the FC", async () => {
+        const wrapper = mountTab();
+        await flushPromises();
+        data.loadBoardAlignment.mockRejectedValue(new Error("timeout"));
+        vi.spyOn(console, "error").mockImplementation(() => {});
+
+        clickButton(wrapper, "boardAlignmentWizard-Launch");
+        await flushPromises();
+
+        expect(dialogOpen).not.toHaveBeenCalled();
+        expect(gui_log).toHaveBeenCalledWith("boardAlignmentWizard-AlignmentReadFailed");
+    });
+
+    it("ignores a second click while the alignment is being read", async () => {
+        const wrapper = mountTab();
+        await flushPromises();
+        let release!: () => void;
+        data.loadBoardAlignment.mockImplementation(
+            () =>
+                new Promise<void>((resolve) => {
+                    release = resolve;
+                }),
+        );
+
+        clickButton(wrapper, "boardAlignmentWizard-Launch");
+        clickButton(wrapper, "boardAlignmentWizard-Launch");
+        release();
+        await flushPromises();
+
+        expect(data.loadBoardAlignment).toHaveBeenCalledOnce();
+        expect(dialogOpen).toHaveBeenCalledOnce();
     });
 });
 

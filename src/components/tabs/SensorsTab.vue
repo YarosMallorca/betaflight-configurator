@@ -959,6 +959,7 @@ const isApi147 = computed(() => fcStore.config?.apiVersion && semver.gte(fcStore
 const isApi146 = computed(() => fcStore.config?.apiVersion && semver.gte(fcStore.config.apiVersion, API_VERSION_1_46));
 const {
     loadSensorsConfig,
+    loadBoardAlignment,
     sendSensorsConfig,
     loadGpsData,
     startAccCalibration,
@@ -1105,7 +1106,25 @@ const boardAlignment = reactive({
 
 const dialog = useDialog();
 
-function openBoardAlignmentWizard() {
+const launchingWizard = ref(false);
+
+async function openBoardAlignmentWizard() {
+    if (launchingWizard.value) {
+        return;
+    }
+    launchingWizard.value = true;
+    // The FC rotates its IMU data by the alignment it is applying, not by unsaved form edits.
+    // The store can hold a failed save's attempt, so re-read what the FC reports.
+    try {
+        await loadBoardAlignment();
+    } catch (e) {
+        console.error("Failed to read board alignment", e);
+        gui_log(i18n.getMessage("boardAlignmentWizard-AlignmentReadFailed"));
+        return;
+    } finally {
+        launchingWizard.value = false;
+    }
+
     dialog.open(
         "BoardAlignmentWizardDialog",
         {
