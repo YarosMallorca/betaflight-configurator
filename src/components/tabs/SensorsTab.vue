@@ -171,6 +171,7 @@
                                 accNeedsCalibration ||
                                 !mixerMotorConfigReady ||
                                 isSaving ||
+                                isSavingCal ||
                                 launchingWizard
                             "
                             size="xs"
@@ -667,7 +668,7 @@
                                             size="xs"
                                             :label="$t('magCalibrationFullApply')"
                                             @click="applyFullCal"
-                                            :disabled="isSavingCal"
+                                            :disabled="isSavingCal || launchingWizard"
                                             :loading="isSavingCal"
                                         />
                                         <UButton
@@ -1121,8 +1122,8 @@ const launchingWizard = ref(false);
 
 async function openBoardAlignmentWizard() {
     // The read rewrites fcStore.boardAlignment, which a running save has copied from the form
-    // and is yet to encode.
-    if (launchingWizard.value || isSaving.value) {
+    // and is yet to encode. A full magnetometer Apply runs a save of its own after its offset write.
+    if (launchingWizard.value || isSaving.value || isSavingCal.value) {
         return;
     }
     launchingWizard.value = true;
@@ -1881,7 +1882,8 @@ function copyFullCalCli() {
 
 async function applyFullCal() {
     const r = fullCalResult.value;
-    if (!r) {
+    // Its save would be refused while the wizard's alignment read is pending.
+    if (!r || launchingWizard.value) {
         return;
     }
     if (r.preset === 9 && !isFirmwareCustomMagAlignCapable(fcStore.config?.flightControllerVersion)) {
@@ -1918,7 +1920,10 @@ async function applyFullCal() {
         magNeedsCalibration.value = false;
 
         // Persist alignment + declination to EEPROM and reboot (standard save flow).
-        await saveConfig();
+        if (!(await saveConfig())) {
+            gui_log(i18n.getMessage("magCalibrationSaveError"));
+            return;
+        }
         gui_log(i18n.getMessage("magCalibrationFullApplied"));
     } catch (e) {
         gui_log(i18n.getMessage("magCalibrationSaveError"));

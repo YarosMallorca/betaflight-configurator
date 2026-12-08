@@ -354,6 +354,60 @@ describe("SensorsTab board alignment wizard", () => {
         await flushPromises();
     });
 
+    it("does not launch the wizard during a full magnetometer Apply", async () => {
+        const wrapper = mountTab();
+        await flushPromises();
+        const vm = wrapper.vm as unknown as { isSavingCal: boolean };
+        vm.isSavingCal = true;
+
+        clickButton(wrapper, "boardAlignmentWizard-Launch");
+        await flushPromises();
+
+        expect(data.loadBoardAlignment).not.toHaveBeenCalled();
+        expect(dialogOpen).not.toHaveBeenCalled();
+    });
+
+    it("does not start a full magnetometer Apply while the alignment is being read", async () => {
+        const wrapper = mountTab();
+        await flushPromises();
+        const vm = wrapper.vm as unknown as {
+            fullCalResult: unknown;
+            cal: { writeCalValues: unknown };
+            applyFullCal: () => Promise<void>;
+        };
+        vm.fullCalResult = { preset: 1, offsets: { x: 1, y: 2, z: 3 } };
+        vm.cal.writeCalValues = vi.fn().mockResolvedValue({ ok: true });
+        data.loadBoardAlignment.mockReturnValue(new Promise<void>(() => {}));
+
+        clickButton(wrapper, "boardAlignmentWizard-Launch");
+        await vm.applyFullCal();
+
+        expect(vm.cal.writeCalValues).not.toHaveBeenCalled();
+        expect(gui_log).not.toHaveBeenCalledWith("magCalibrationFullApplied");
+    });
+
+    it("reports a failure instead of success when the full Apply's save is refused", async () => {
+        const wrapper = mountTab();
+        await flushPromises();
+        const vm = wrapper.vm as unknown as {
+            fullCalResult: unknown;
+            launchingWizard: boolean;
+            cal: { writeCalValues: unknown };
+            applyFullCal: () => Promise<void>;
+        };
+        vm.fullCalResult = { preset: 1, offsets: { x: 1, y: 2, z: 3 } };
+        // a wizard launch that lands while the offset write is pending makes saveConfig() refuse
+        vm.cal.writeCalValues = vi.fn(async () => {
+            vm.launchingWizard = true;
+            return { ok: true };
+        });
+
+        await vm.applyFullCal();
+
+        expect(gui_log).toHaveBeenCalledWith("magCalibrationSaveError");
+        expect(gui_log).not.toHaveBeenCalledWith("magCalibrationFullApplied");
+    });
+
     it("ignores a second click while the alignment is being read", async () => {
         const wrapper = mountTab();
         await flushPromises();
