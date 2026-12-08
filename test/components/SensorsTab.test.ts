@@ -303,6 +303,57 @@ describe("SensorsTab board alignment wizard", () => {
         expect(gui_log).toHaveBeenCalledWith("boardAlignmentWizard-AlignmentReadFailed");
     });
 
+    it("does not save while the alignment is being read", async () => {
+        const wrapper = mountTab();
+        await flushPromises();
+        let release!: () => void;
+        data.loadBoardAlignment.mockImplementation(
+            () =>
+                new Promise<void>((resolve) => {
+                    release = resolve;
+                }),
+        );
+        data.sendSensorsConfig.mockResolvedValue(undefined);
+        saveToEeprom.mockResolvedValue(undefined);
+        writeFeaturePort.mockResolvedValue(undefined);
+
+        clickButton(wrapper, "boardAlignmentWizard-Launch");
+        clickButton(wrapper, "saveAndReboot");
+        await flushPromises();
+        expect(data.sendSensorsConfig).not.toHaveBeenCalled();
+
+        release();
+        await flushPromises();
+        expect(data.sendSensorsConfig).not.toHaveBeenCalled();
+    });
+
+    it("does not read the alignment while a save is in progress", async () => {
+        const wrapper = mountTab();
+        await flushPromises();
+        let release!: () => void;
+        data.sendSensorsConfig.mockImplementation(
+            () =>
+                new Promise<void>((resolve) => {
+                    release = resolve;
+                }),
+        );
+        data.loadBoardAlignment.mockResolvedValue(undefined);
+        saveToEeprom.mockResolvedValue(undefined);
+        writeFeaturePort.mockResolvedValue(undefined);
+
+        clickButton(wrapper, "saveAndReboot");
+        await flushPromises();
+        expect(data.sendSensorsConfig).toHaveBeenCalledOnce();
+
+        clickButton(wrapper, "boardAlignmentWizard-Launch");
+        await flushPromises();
+        expect(data.loadBoardAlignment).not.toHaveBeenCalled();
+        expect(dialogOpen).not.toHaveBeenCalled();
+
+        release();
+        await flushPromises();
+    });
+
     it("ignores a second click while the alignment is being read", async () => {
         const wrapper = mountTab();
         await flushPromises();

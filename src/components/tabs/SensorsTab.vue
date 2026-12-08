@@ -166,7 +166,13 @@
                         <UButton
                             v-if="isApi146"
                             :label="$t('boardAlignmentWizard-Launch')"
-                            :disabled="!hasAccSensor || accNeedsCalibration || !mixerMotorConfigReady"
+                            :disabled="
+                                !hasAccSensor ||
+                                accNeedsCalibration ||
+                                !mixerMotorConfigReady ||
+                                isSaving ||
+                                launchingWizard
+                            "
                             size="xs"
                             class="w-fit"
                             @click="openBoardAlignmentWizard"
@@ -797,7 +803,12 @@
             </UiBox>
 
             <div class="content_toolbar toolbar_fixed_bottom">
-                <UButton :label="$t('saveAndReboot')" :disabled="!canSave" :loading="isSaving" @click="saveConfig" />
+                <UButton
+                    :label="$t('saveAndReboot')"
+                    :disabled="!canSave || launchingWizard"
+                    :loading="isSaving"
+                    @click="saveConfig"
+                />
             </div>
 
             <!-- MANUAL LOCATION FALLBACK DIALOG -->
@@ -1109,7 +1120,9 @@ const dialog = useDialog();
 const launchingWizard = ref(false);
 
 async function openBoardAlignmentWizard() {
-    if (launchingWizard.value) {
+    // The read rewrites fcStore.boardAlignment, which a running save has copied from the form
+    // and is yet to encode.
+    if (launchingWizard.value || isSaving.value) {
         return;
     }
     launchingWizard.value = true;
@@ -2436,9 +2449,14 @@ const loadConfig = async () => {
 // --- Save ---
 
 const saveConfig = async () => {
+    // The wizard's alignment read would overwrite the store copy this save is about to encode.
+    if (launchingWizard.value) {
+        return false;
+    }
+
     // Warn before a pick that would take a port from another feature; a cancel here leaves the
     // save untouched, before anything has been written to the FC, and counts as not saved.
-    if (!(await confirmPortConflicts())) {
+    if (!(await confirmPortConflicts()) || launchingWizard.value) {
         return false;
     }
 
