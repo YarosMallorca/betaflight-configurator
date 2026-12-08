@@ -1110,9 +1110,9 @@ function openBoardAlignmentWizard() {
         "BoardAlignmentWizardDialog",
         {
             currentAlignment: {
-                roll: boardAlignment.roll,
-                pitch: boardAlignment.pitch,
-                yaw: boardAlignment.yaw,
+                roll: fcStore.boardAlignment.roll,
+                pitch: fcStore.boardAlignment.pitch,
+                yaw: fcStore.boardAlignment.yaw,
             },
         },
         {

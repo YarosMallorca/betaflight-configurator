@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { ref } from "vue";
 import UButton from "@nuxt/ui/components/Button.vue";
 import SensorsTab from "../../src/components/tabs/SensorsTab.vue";
+import AlignmentAngles from "../../src/components/elements/AlignmentAngles.vue";
 import * as timers from "../../src/js/timers";
 import { useFlightControllerStore } from "../../src/stores/fc";
 import { ipCoordinates } from "../../src/js/utils/ipGeolocation";
@@ -91,6 +92,8 @@ vi.mock("../../src/js/localization", () => ({
     },
 }));
 vi.mock("../../src/js/gui_log", () => ({ gui_log: vi.fn() }));
+const dialogOpen = vi.hoisted(() => vi.fn());
+vi.mock("../../src/composables/useDialog", () => ({ useDialog: () => ({ open: dialogOpen, close: vi.fn() }) }));
 
 function mountTab() {
     return shallowMount(SensorsTab, { global: { renderStubDefaultSlot: true, mocks: { $t: (key: string) => key } } });
@@ -244,6 +247,37 @@ describe("SensorsTab MSP wiring", () => {
         expect(writeFeaturePort).toHaveBeenCalled();
         expect(saveToEeprom).toHaveBeenCalledOnce();
         expect(reboot).toHaveBeenCalledOnce();
+    });
+});
+
+describe("SensorsTab board alignment wizard", () => {
+    beforeEach(() => {
+        vi.resetAllMocks();
+        setActivePinia(createPinia());
+        localStorage.clear();
+        data.loadSensorsConfig.mockResolvedValue(undefined);
+        data.loadGpsData.mockResolvedValue(undefined);
+
+        const fcStore = useFlightControllerStore();
+        fcStore.config.apiVersion = "1.48.0";
+        fcStore.config.activeSensors = 0b11;
+        Object.assign(fcStore.boardAlignment, { roll: 0, pitch: 0, yaw: 90 });
+    });
+
+    it("starts from the alignment the FC has stored, not from unsaved edits in the form", async () => {
+        const wrapper = mountTab();
+        await flushPromises();
+
+        const angles = wrapper.findAllComponents(AlignmentAngles)[0];
+        angles.vm.$emit("update:roll", 45);
+        angles.vm.$emit("update:pitch", 180);
+        angles.vm.$emit("update:yaw", 270);
+        await flushPromises();
+
+        clickButton(wrapper, "boardAlignmentWizard-Launch");
+
+        expect(dialogOpen).toHaveBeenCalledOnce();
+        expect(dialogOpen.mock.calls[0][1]).toEqual({ currentAlignment: { roll: 0, pitch: 0, yaw: 90 } });
     });
 });
 
